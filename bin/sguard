@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+STATE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/scriptguard"
+REGISTRY="${STATE_DIR}/registry.tsv"
+RUN_LOG="${STATE_DIR}/untested_runs.log"
+
+mkdir -p "$STATE_DIR"
+touch "$REGISTRY" "$RUN_LOG"
+
+SCRIPT_PATH="${1:-}"
+if [[ -z "$SCRIPT_PATH" || ! -f "$SCRIPT_PATH" ]]; then
+    echo "Usage: sguard <script_path> [args...]" >&2
+    exit 1
+fi
+shift
+
+REAL_PATH="$(realpath "$SCRIPT_PATH")"
+HASH="$(sha256sum "$REAL_PATH" | awk '{print $1}')"
+NOW="$(date -Iseconds)"
+HOST="$(hostname)"
+
+# Look up hash in registry
+STATUS="$(awk -F'\t' -v h="$HASH" '$1 == h {print $2; exit}' "$REGISTRY")"
+
+if [[ -z "$STATUS" ]]; then
+    echo -e "${HASH}\tUNTESTED\t${REAL_PATH}\t${NOW}" >> "$REGISTRY"
+    STATUS="UNTESTED"
+fi
+
+if [[ "$STATUS" != "SANDBOX_VERIFIED" ]]; then
+    echo "${NOW} | host=${HOST} | user=${USER} | sha256=${HASH} | path=${REAL_PATH} | args=$*" >> "$RUN_LOG"
+    echo "[sguard] WARNING: Running UNTESTED script (${REAL_PATH}). Logged to ${RUN_LOG}" >&2
+    if [[ "${SGUARD_STRICT:-0}" == "1" ]]; then
+        echo "[sguard] SGUARD_STRICT=1 is set; blocking execution." >&2
+        exit 126
+    fi
+fi
+
+exec /usr/bin/bash "$REAL_PATH" "$@"

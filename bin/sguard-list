@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+STATE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/scriptguard"
+REGISTRY="${STATE_DIR}/registry.tsv"
+RUN_LOG="${STATE_DIR}/untested_runs.log"
+
+mkdir -p "$STATE_DIR"
+touch "$REGISTRY" "$RUN_LOG"
+
+MODE="${1:-all}"
+
+case "$MODE" in
+    all|lists)
+        echo "=== ScriptGuard Available Lists ==="
+        echo "  untested  : $(awk -F'\t' '$2 == "UNTESTED"' "$REGISTRY" | wc -l) script(s)"
+        echo "  verified  : $(awk -F'\t' '$2 == "SANDBOX_VERIFIED"' "$REGISTRY" | wc -l) script(s)"
+        echo "  runs      : $(wc -l < "$RUN_LOG") untested execution(s) logged"
+        echo ""
+        echo "Run: sguard-list <untested|verified|runs|registry>"
+        ;;
+    untested)
+        echo "=== UNTESTED Scripts ==="
+        awk -F'\t' '$2 == "UNTESTED" {printf "%s  %s  %s\n", substr($1,1,12), $4, $3}' "$REGISTRY"
+        ;;
+    verified)
+        echo "=== SANDBOX_VERIFIED Scripts ==="
+        awk -F'\t' '$2 == "SANDBOX_VERIFIED" {printf "%s  %s  %s\n", substr($1,1,12), $4, $3}' "$REGISTRY"
+        ;;
+    runs|log)
+        echo "=== Untested Execution Log ==="
+        cat "$RUN_LOG"
+        ;;
+    registry)
+        echo "=== Full Registry (sha256\tstatus\tpath\ttimestamp) ==="
+        cat "$REGISTRY"
+        ;;
+    *)
+        echo "Usage: sguard-list [all|untested|verified|runs|registry]" >&2
+        exit 1
+        ;;
+esac
