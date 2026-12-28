@@ -1,0 +1,11 @@
+[Unit]
+Description=ScriptGuard Untested Script Watcher
+After=default.target
+
+[Service]
+ExecStart=%h/.local/bin/scriptguard-watch.sh %h/scripts
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
